@@ -1,6 +1,7 @@
 import { requireUser } from "@/lib/current-user";
 import { parseEwkbPoint, pointEwkt } from "@/lib/geo";
 import {
+  DEDUP_CANDIDATE_COLUMNS,
   findDuplicate,
   findRenameConflict,
   type DuplicateCandidate,
@@ -302,15 +303,16 @@ function visitPayload(input: PlaceVisitInput) {
  * hands them to the shared decision.
  *
  * Fetching all of the user's places rather than filtering in SQL is deliberate
- * and cheap: it is four narrow columns, it is one query instead of a branch per
+ * and cheap: it is six narrow columns, it is one query instead of a branch per
  * rule, and it is what lets the seed apply the identical decision to rows it
- * fetched its own way.
+ * fetched its own way. It also keeps "same locality" out of SQL: filtering on
+ * the stored locality_key would be a second definition of it.
  */
 export async function findDuplicatePlace(input: PlaceInput): Promise<string | null> {
   const { supabase, user } = await requireUser();
   const { data, error } = await supabase
     .from("places")
-    .select("id,name,locality_name,catalog_item_id")
+    .select(DEDUP_CANDIDATE_COLUMNS)
     .eq("user_id", user.id)
     // Oldest first, so a match is deterministic and agrees with the merge
     // repair's survivor rule. It matters only while duplicates still exist,
@@ -320,6 +322,8 @@ export async function findDuplicatePlace(input: PlaceInput): Promise<string | nu
   return findDuplicate((data ?? []) as DuplicateCandidate[], {
     name: input.name,
     locality_name: input.locality_name,
+    admin_region: input.admin_region,
+    country_code: input.country_code,
     catalog_item_id: input.catalog_item_id,
   });
 }
@@ -406,10 +410,12 @@ export type RenamePlaceResult =
  * client could move a pin or drop a link by accident, for the sake of a
  * spelling fix.
  *
- * The duplicate RULE is findRenameConflict in lib/place-dedup.ts. This reads
- * its candidates, narrowed to the same locality_key in SQL, and the names are
- * compared in memory with the normalisation the create path uses. An ilike
- * filter would treat a typed % or _ as a wildcard.
+ * The duplicate RULE is findRenameConflict in lib/place-dedup.ts, which asks
+ * sameLocality, the same question the log flow's findDuplicate asks. This
+ * reads the user's other places, with the columns findDuplicatePlace reads,
+ * and leaves the decision to the rule: narrowing to the stored locality_key in
+ * SQL would be a second definition of "same locality", and an ilike filter on
+ * the name would treat a typed % or _ as a wildcard.
  *
  * All three statements name the owner, the update included. RLS would refuse
  * the update on somebody else's row, but the two reads would see a shared
@@ -424,7 +430,7 @@ export async function renamePlace(id: string, name: string): Promise<RenamePlace
 
   const { data, error } = await supabase
     .from("places")
-    .select("id,name,locality_key")
+    .select(DEDUP_CANDIDATE_COLUMNS)
     .eq("user_id", user.id)
     .eq("id", id)
     .maybeSingle();
@@ -433,19 +439,16 @@ export async function renamePlace(id: string, name: string): Promise<RenamePlace
   if (!place) return { missing: true };
   if (place.name === next) return { renamed: true };
 
-  if (place.locality_key !== null && place.locality_key !== "") {
-    const { data: neighbours, error: neighboursError } = await supabase
-      .from("places")
-      .select("id,name,locality_key")
-      .eq("user_id", user.id)
-      .eq("locality_key", place.locality_key)
-      .neq("id", id)
-      // Oldest first, so the place the refusal names is deterministic.
-      .order("created_at", { ascending: true });
-    if (neighboursError) throw neighboursError;
-    const clash = findRenameConflict((neighbours ?? []) as RenameCandidate[], place, next);
-    if (clash) return { conflict: { placeId: clash.id, name: clash.name } };
-  }
+  const { data: others, error: othersError } = await supabase
+    .from("places")
+    .select(DEDUP_CANDIDATE_COLUMNS)
+    .eq("user_id", user.id)
+    .neq("id", id)
+    // Oldest first, so the place the refusal names is deterministic.
+    .order("created_at", { ascending: true });
+  if (othersError) throw othersError;
+  const clash = findRenameConflict((others ?? []) as RenameCandidate[], place, next);
+  if (clash) return { conflict: { placeId: clash.id, name: clash.name } };
 
   const { data: updated, error: updateError } = await supabase
     .from("places")

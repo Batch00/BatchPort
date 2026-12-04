@@ -1,4 +1,5 @@
-// Assert the /places grouping rule.
+// Assert the /places grouping rule, and the dedup and rename rules beside it
+// (lib/place-dedup.ts).
 //
 // Run with: npm run check-place-groups
 //
@@ -6,7 +7,16 @@
 // places actually logged during phase 1, because those are what the rule was
 // written against and what the first review looked at.
 
-import { findDuplicate, type DuplicateCandidate } from "../src/lib/place-dedup";
+import {
+  findDuplicate,
+  findRenameConflict,
+  localityKey,
+  sameLocality,
+  type DuplicateCandidate,
+  type DuplicateInput,
+  type LocalityParts,
+  type RenameCandidate,
+} from "../src/lib/place-dedup";
 import {
   buildPlaceList,
   countPlaces,
@@ -297,96 +307,353 @@ console.log("\nshort locality label, for bare rows");
 // (PARTITION BY groups NULLs together, unlike `=`), and it would make every
 // geocoded place a duplicate of every other one, with only the name check
 // standing in the way.
+//
+// A locality is three parts (city, region, country), so every fixture carries
+// all three. These two fill in Wisconsin, US, as place() does above, unless a
+// case says otherwise; the cases that are ABOUT the region or the country spell
+// both out.
+
+type LocalityDefaults = Partial<Pick<LocalityParts, "admin_region" | "country_code">>;
+
+function candidate(
+  c: Omit<DuplicateCandidate, "admin_region" | "country_code"> & LocalityDefaults,
+): DuplicateCandidate {
+  return { admin_region: "Wisconsin", country_code: "US", ...c };
+}
+
+function input(
+  i: Omit<DuplicateInput, "admin_region" | "country_code"> & LocalityDefaults,
+): DuplicateInput {
+  return { admin_region: "Wisconsin", country_code: "US", ...i };
+}
 
 console.log("\ndedup: null catalog items");
 {
   const candidates: DuplicateCandidate[] = [
-    { id: "a", name: "Green Bay", locality_name: "Green Bay", catalog_item_id: null },
-    { id: "b", name: "Madison", locality_name: "Madison", catalog_item_id: null },
-    { id: "c", name: "Lambeau Field", locality_name: "Green Bay", catalog_item_id: "cat-1" },
+    candidate({ id: "a", name: "Green Bay", locality_name: "Green Bay", catalog_item_id: null }),
+    candidate({ id: "b", name: "Madison", locality_name: "Madison", catalog_item_id: null }),
+    candidate({ id: "c", name: "Lambeau Field", locality_name: "Green Bay", catalog_item_id: "cat-1" }),
   ];
   check(
     "two null catalog items with different names do not match",
-    findDuplicate(candidates, {
-      name: "Appleton",
-      locality_name: "Appleton",
-      catalog_item_id: null,
-    }) === null,
+    findDuplicate(
+      candidates,
+      input({ name: "Appleton", locality_name: "Appleton", catalog_item_id: null }),
+    ) === null,
   );
   check(
     "a null catalog item matches on name plus locality, case-insensitively",
-    findDuplicate(candidates, {
-      name: "green bay",
-      locality_name: "GREEN BAY",
-      catalog_item_id: null,
-    }) === "a",
+    findDuplicate(
+      candidates,
+      input({ name: "green bay", locality_name: "GREEN BAY", catalog_item_id: null }),
+    ) === "a",
   );
   check(
     "the same name in a different locality does not match",
-    findDuplicate(candidates, {
-      name: "Madison",
-      locality_name: "Madison, Indiana",
-      catalog_item_id: null,
-    }) === null,
+    findDuplicate(
+      candidates,
+      input({ name: "Madison", locality_name: "Madison, Indiana", catalog_item_id: null }),
+    ) === null,
   );
   check(
     "no locality never matches, even with an identical name",
-    findDuplicate([{ id: "z", name: "Home", locality_name: null, catalog_item_id: null }], {
-      name: "Home",
-      locality_name: null,
-      catalog_item_id: null,
-    }) === null,
+    findDuplicate(
+      [candidate({ id: "z", name: "Home", locality_name: null, catalog_item_id: null })],
+      input({ name: "Home", locality_name: null, catalog_item_id: null }),
+    ) === null,
   );
   check(
     "a null-catalog input never absorbs into a catalog row",
-    findDuplicate(candidates, {
-      name: "Lambeau Field",
-      locality_name: "Green Bay",
-      catalog_item_id: null,
-    }) === null,
+    findDuplicate(
+      candidates,
+      input({ name: "Lambeau Field", locality_name: "Green Bay", catalog_item_id: null }),
+    ) === null,
   );
 }
 
 console.log("\ndedup: catalog items");
 {
   const candidates: DuplicateCandidate[] = [
-    { id: "a", name: "American Family Field", locality_name: "Milwaukee", catalog_item_id: "cat-1" },
-    { id: "b", name: "Green Bay", locality_name: "Green Bay", catalog_item_id: null },
+    candidate({
+      id: "a",
+      name: "American Family Field",
+      locality_name: "Milwaukee",
+      catalog_item_id: "cat-1",
+    }),
+    candidate({ id: "b", name: "Green Bay", locality_name: "Green Bay", catalog_item_id: null }),
   ];
   check(
     "the same catalog item matches whatever the name says",
-    findDuplicate(candidates, {
-      name: "Miller Park",
-      locality_name: "Milwaukee",
-      catalog_item_id: "cat-1",
-    }) === "a",
+    findDuplicate(
+      candidates,
+      input({ name: "Miller Park", locality_name: "Milwaukee", catalog_item_id: "cat-1" }),
+    ) === "a",
   );
   check(
     "a different catalog item does not match",
-    findDuplicate(candidates, {
-      name: "American Family Field",
-      locality_name: "Milwaukee",
-      catalog_item_id: "cat-2",
-    }) === null,
+    findDuplicate(
+      candidates,
+      input({ name: "American Family Field", locality_name: "Milwaukee", catalog_item_id: "cat-2" }),
+    ) === null,
   );
   check(
     "a catalog input never falls back to the name rule",
-    findDuplicate(candidates, {
-      name: "Green Bay",
-      locality_name: "Green Bay",
-      catalog_item_id: "cat-9",
-    }) === null,
+    findDuplicate(
+      candidates,
+      input({ name: "Green Bay", locality_name: "Green Bay", catalog_item_id: "cat-9" }),
+    ) === null,
   );
   check(
     "candidate order decides which duplicate wins, so callers order oldest first",
     findDuplicate(
       [
-        { id: "older", name: "X", locality_name: "Y", catalog_item_id: "cat-1" },
-        { id: "newer", name: "X", locality_name: "Y", catalog_item_id: "cat-1" },
+        candidate({ id: "older", name: "X", locality_name: "Y", catalog_item_id: "cat-1" }),
+        candidate({ id: "newer", name: "X", locality_name: "Y", catalog_item_id: "cat-1" }),
       ],
-      { name: "X", locality_name: "Y", catalog_item_id: "cat-1" },
+      input({ name: "X", locality_name: "Y", catalog_item_id: "cat-1" }),
     ) === "older",
   );
+}
+
+// --- the locality is city, region, and country -------------------------------
+//
+// Rule 2 used to compare the city name alone, so a place logged in Springfield,
+// Missouri became a visit to the same-named place in Springfield, Illinois. Two
+// places with the same name in different states must never merge. Each negative
+// case has a positive control beside it, or a rule that never matches at all
+// would pass it.
+
+console.log("\ndedup: the locality is city, region, and country");
+{
+  const illinois: DuplicateCandidate[] = [
+    candidate({
+      id: "il",
+      name: "Springfield",
+      locality_name: "Springfield",
+      admin_region: "Illinois",
+      country_code: "US",
+      catalog_item_id: null,
+    }),
+  ];
+  check(
+    "the same name in a same-named city in another state does not match (Springfield, IL vs MO)",
+    findDuplicate(
+      illinois,
+      input({
+        name: "Springfield",
+        locality_name: "Springfield",
+        admin_region: "Missouri",
+        country_code: "US",
+        catalog_item_id: null,
+      }),
+    ) === null,
+  );
+  check(
+    "control: the same name in the same city and state matches",
+    findDuplicate(
+      illinois,
+      input({
+        name: "Springfield",
+        locality_name: "Springfield",
+        admin_region: "Illinois",
+        country_code: "US",
+        catalog_item_id: null,
+      }),
+    ) === "il",
+  );
+  check(
+    "region and country compare case- and whitespace-insensitively, like the name",
+    findDuplicate(
+      illinois,
+      input({
+        name: "springfield",
+        locality_name: " springfield ",
+        admin_region: "  ILLINOIS",
+        country_code: "us",
+        catalog_item_id: null,
+      }),
+    ) === "il",
+  );
+
+  const noRegion: DuplicateCandidate[] = [
+    candidate({
+      id: "us",
+      name: "Springfield",
+      locality_name: "Springfield",
+      admin_region: null,
+      country_code: "US",
+      catalog_item_id: null,
+    }),
+  ];
+  check(
+    "with no region on either side, the country still separates (US vs AU)",
+    findDuplicate(
+      noRegion,
+      input({
+        name: "Springfield",
+        locality_name: "Springfield",
+        admin_region: null,
+        country_code: "AU",
+        catalog_item_id: null,
+      }),
+    ) === null,
+  );
+  check(
+    "control: a missing region is an empty part, not a void key, so the same country matches",
+    findDuplicate(
+      noRegion,
+      input({
+        name: "Springfield",
+        locality_name: "Springfield",
+        admin_region: null,
+        country_code: "US",
+        catalog_item_id: null,
+      }),
+    ) === "us",
+  );
+
+  // The key is the stored column's format, so a key in a log line or a SQL
+  // probe reads the same as one built here.
+  const key = localityKey({ locality_name: " Green Bay ", admin_region: "Wisconsin", country_code: "us" });
+  check(
+    "the key has places.locality_key's format for an ordinary value",
+    key === "green bay|wisconsin|US",
+    String(key),
+  );
+  check(
+    "a missing region and country leave empty parts, as in the column",
+    localityKey({ locality_name: "Austin", admin_region: null, country_code: null }) === "austin||",
+  );
+  check(
+    "no city is no locality, null or blank",
+    localityKey({ locality_name: null, admin_region: "Texas", country_code: "US" }) === null &&
+      localityKey({ locality_name: "   ", admin_region: "Texas", country_code: "US" }) === null,
+  );
+}
+
+// --- renaming ---------------------------------------------------------------
+//
+// A rename that lands on a name the user already has in the same locality is
+// refused, never merged. The rule is findRenameConflict, and its locality test
+// is the SAME sameLocality call rule 2 makes.
+
+console.log("\nrename: conflicts");
+{
+  const wi = { admin_region: "Wisconsin", country_code: "US" };
+  const neighbours: RenameCandidate[] = [
+    { id: "a", name: "Lambeau Field", locality_name: "Green Bay", ...wi },
+    { id: "b", name: "Titletown", locality_name: "Green Bay", ...wi },
+    { id: "d", name: "Yellowstone", locality_name: null, admin_region: null, country_code: "US" },
+  ];
+  const titletown = { id: "b", locality_name: "Green Bay", ...wi };
+  check(
+    "renaming onto another place's name in the same locality conflicts, case-insensitively",
+    findRenameConflict(neighbours, titletown, "lambeau  FIELD ")?.id === "a",
+  );
+  check(
+    "the place being renamed never conflicts with itself",
+    findRenameConflict(neighbours, { id: "a", locality_name: "Green Bay", ...wi }, "LAMBEAU FIELD") ===
+      null,
+  );
+  check(
+    "a new name nobody has is fine",
+    findRenameConflict(neighbours, titletown, "Titletown District") === null,
+  );
+  check(
+    "with no locality there is no conflict, whatever the name",
+    findRenameConflict(
+      neighbours,
+      { id: "x", locality_name: null, admin_region: null, country_code: "US" },
+      "Yellowstone",
+    ) === null,
+  );
+  check(
+    "a catalog row is not exempt: renaming refuses, so there is nothing to protect",
+    findRenameConflict(
+      [{ id: "cat", name: "Lambeau Field", locality_name: "Green Bay", ...wi }],
+      titletown,
+      "Lambeau Field",
+    )?.id === "cat",
+  );
+  check(
+    "Springfield, MO does not conflict with Springfield, IL",
+    findRenameConflict(
+      [
+        {
+          id: "il",
+          name: "Springfield",
+          locality_name: "Springfield",
+          admin_region: "Illinois",
+          country_code: "US",
+        },
+      ],
+      { id: "mo", locality_name: "Springfield", admin_region: "Missouri", country_code: "US" },
+      "Springfield",
+    ) === null,
+  );
+}
+
+// --- logging and renaming cannot disagree ------------------------------------
+//
+// The two rules drifted once: logging compared the city alone while renaming
+// compared the whole key. Each pair below is put to both rules with the same
+// name, and both must give sameLocality's answer.
+
+console.log("\nlogging and renaming agree on every locality pair");
+{
+  const pairs: { label: string; a: LocalityParts; b: LocalityParts; same: boolean }[] = [
+    {
+      label: "identical",
+      a: { locality_name: "Green Bay", admin_region: "Wisconsin", country_code: "US" },
+      b: { locality_name: "Green Bay", admin_region: "Wisconsin", country_code: "US" },
+      same: true,
+    },
+    {
+      label: "case and spacing only",
+      a: { locality_name: "Green Bay", admin_region: "Wisconsin", country_code: "US" },
+      b: { locality_name: " green  bay", admin_region: "WISCONSIN ", country_code: "us" },
+      same: true,
+    },
+    {
+      label: "another state",
+      a: { locality_name: "Springfield", admin_region: "Illinois", country_code: "US" },
+      b: { locality_name: "Springfield", admin_region: "Missouri", country_code: "US" },
+      same: false,
+    },
+    {
+      label: "another country",
+      a: { locality_name: "Springfield", admin_region: null, country_code: "US" },
+      b: { locality_name: "Springfield", admin_region: null, country_code: "AU" },
+      same: false,
+    },
+    {
+      label: "a region on one side only",
+      a: { locality_name: "Green Bay", admin_region: "Wisconsin", country_code: "US" },
+      b: { locality_name: "Green Bay", admin_region: null, country_code: "US" },
+      same: false,
+    },
+    {
+      label: "no city on either side",
+      a: { locality_name: null, admin_region: "Wyoming", country_code: "US" },
+      b: { locality_name: null, admin_region: "Wyoming", country_code: "US" },
+      same: false,
+    },
+  ];
+  for (const { label, a, b, same } of pairs) {
+    const logged =
+      findDuplicate(
+        [{ id: "a", name: "Somewhere", catalog_item_id: null, ...a }],
+        { name: "Somewhere", catalog_item_id: null, ...b },
+      ) !== null;
+    const renamed =
+      findRenameConflict([{ id: "a", name: "Somewhere", ...a }], { id: "b", ...b }, "Somewhere") !==
+      null;
+    check(
+      `${label}: ${same ? "same" : "different"} locality to both rules`,
+      sameLocality(a, b) === same && logged === same && renamed === same,
+      `sameLocality ${sameLocality(a, b)}, logging ${logged}, renaming ${renamed}`,
+    );
+  }
 }
 
 console.log(`\n${failures === 0 ? "check-place-groups: all passed" : `check-place-groups: ${failures} FAILED`}`);

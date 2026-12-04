@@ -11,7 +11,11 @@
 // rows; visits are keyed on (place, date), so a re-run adds none twice.
 
 import { parseEwkbPoint, pointEwkt } from "../src/lib/geo";
-import { findDuplicate, type DuplicateCandidate } from "../src/lib/place-dedup";
+import {
+  DEDUP_CANDIDATE_COLUMNS,
+  findDuplicate,
+  type DuplicateCandidate,
+} from "../src/lib/place-dedup";
 import type { PlaceType } from "../src/lib/types";
 import type { PlacesClient } from "./places-db";
 
@@ -219,7 +223,9 @@ export async function writeSeeds(
     // created earlier in this run are candidates for later ones.
     const { data: existingRows, error: exErr } = await client
       .from("places")
-      .select("id,name,locality_name,catalog_item_id")
+      // The same columns as the action, so the rule sees all three locality
+      // parts here too.
+      .select(DEDUP_CANDIDATE_COLUMNS)
       .eq("user_id", userId)
       // Same ordering as the action, for the same reason.
       .order("created_at", { ascending: true });
@@ -227,6 +233,8 @@ export async function writeSeeds(
     const existingId = findDuplicate((existingRows ?? []) as DuplicateCandidate[], {
       name: p.name,
       locality_name: p.locality_name,
+      admin_region: p.admin_region,
+      country_code: p.country_code,
       catalog_item_id: p.catalog_item_id,
     });
 

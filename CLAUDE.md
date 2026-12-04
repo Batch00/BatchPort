@@ -118,6 +118,19 @@ missing policy returns zero rows with no error, which renders as "this person
 has no places". Re-run it after any change to the places views, their grants,
 or what the public surfaces read.
 
+**"Same locality" has one definition: `sameLocality()` in
+`lib/place-dedup.ts`.** Logging a place the user already has adds a visit to
+it (`findDuplicate`), and renaming onto a name they already have there is
+refused, never merged (`findRenameConflict`). Both ask `sameLocality()`, which
+compares city, region, and country, so Springfield, Illinois and Springfield,
+Missouri are two places. Logging once compared the city alone, which would
+have filed a Missouri visit on the Illinois pin. The key is built in TypeScript
+from the three columns on both sides and never compared with the stored
+`places.locality_key`: the row being logged does not exist yet, and Postgres's
+`lower()` is not JavaScript's. Every candidate read, the seeds included, uses
+`DEDUP_CANDIDATE_COLUMNS`. `npm run check-place-groups` asserts both rules and
+that they agree.
+
 Three schema details that produce confusing failures:
 
 - **`place_visits.transport_mode` is `text` with a check constraint, not an

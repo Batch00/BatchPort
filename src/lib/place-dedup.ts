@@ -13,23 +13,80 @@
 // that only makes sense whole. American Family Field was logged twice before
 // this existed.
 
+/** The three columns places.locality_key is generated from. */
+export interface LocalityParts {
+  locality_name: string | null;
+  admin_region: string | null;
+  country_code: string | null;
+}
+
 /** The columns a candidate row must carry to be judged. */
-export interface DuplicateCandidate {
+export interface DuplicateCandidate extends LocalityParts {
   id: string;
   name: string;
-  locality_name: string | null;
   catalog_item_id: string | null;
 }
 
 /** The shape of what is about to be logged. */
-export interface DuplicateInput {
+export interface DuplicateInput extends LocalityParts {
   name: string;
-  locality_name: string | null;
   catalog_item_id: string | null;
 }
 
+/**
+ * The select list every caller reads candidates with, the app and the seeds
+ * alike, so no read can drop a locality part. Callers cast the rows to
+ * DuplicateCandidate, which a type check cannot see through: a select that
+ * forgot admin_region would hand the rule undefined, which reads as "no
+ * region", and Springfield, Illinois would be Springfield, Missouri again.
+ */
+export const DEDUP_CANDIDATE_COLUMNS =
+  "id,name,catalog_item_id,locality_name,admin_region,country_code";
+
 function norm(value: string | null): string {
   return (value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+/**
+ * The locality a place is in, as one string, or null when it has none.
+ *
+ * The same three parts in the same order as the generated places.locality_key
+ * (city, region, country), and for any ordinary value the same string:
+ * "green bay|wisconsin|US". The one deliberate difference is that runs of
+ * whitespace collapse, as they always did in this rule, because a geocoder is
+ * not consistent about spacing any more than about case.
+ *
+ * Built here from the three columns, on BOTH sides of every comparison, and
+ * never compared with the stored column. The log flow has no stored key to
+ * read (the row it is judging does not exist yet), and comparing a key built
+ * here with one Postgres built would let two implementations of lower() decide
+ * whether two places are one. They do not agree on every letter.
+ *
+ * A missing region or country is an empty part, not a void key, as in the
+ * column: "austin||" is a locality. A missing city is no locality at all.
+ */
+export function localityKey(place: LocalityParts): string | null {
+  const city = norm(place.locality_name);
+  if (city === "") return null;
+  return `${city}|${norm(place.admin_region)}|${norm(place.country_code).toUpperCase()}`;
+}
+
+/**
+ * Whether two places are in the same locality. THE comparison: logging
+ * (findDuplicate, rule 2) and renaming (findRenameConflict) both ask it here,
+ * so they cannot answer differently again.
+ *
+ * They did. Logging compared the city name alone while renaming compared the
+ * whole key, so "Springfield" logged in Missouri would have become a visit to
+ * "Springfield" in Illinois, a Missouri visit on an Illinois pin. Anything new
+ * that needs "same locality?" calls this rather than comparing parts itself.
+ *
+ * No locality on either side is never the same locality. Two places that each
+ * have no city are not thereby in the same one.
+ */
+export function sameLocality(a: LocalityParts, b: LocalityParts): boolean {
+  const key = localityKey(a);
+  return key !== null && key === localityKey(b);
 }
 
 /**
@@ -41,9 +98,11 @@ function norm(value: string | null): string {
  *      building, whatever either row happens to be named: a venue renamed by a
  *      sponsor is still the venue you have been to.
  *
- *   2. Otherwise, SAME NAME IN THE SAME LOCALITY. That is the best available
- *      answer for a geocoded pick, where there is no stable id: "Green Bay"
- *      logged twice in Green Bay is one place. Compared case and
+ *   2. Otherwise, SAME NAME IN THE SAME LOCALITY, where the locality is city,
+ *      region, and country (sameLocality). That is the best available answer
+ *      for a geocoded pick, where there is no stable id: "Green Bay" logged
+ *      twice in Green Bay, Wisconsin is one place, and "Springfield" in
+ *      Illinois and in Missouri are two. Compared case and
  *      whitespace-insensitively, because a geocoder is not consistent about
  *      either.
  *
@@ -75,24 +134,22 @@ export function findDuplicate(
     return hit?.id ?? null;
   }
 
-  const locality = norm(input.locality_name);
-  if (!locality) return null;
-
+  // sameLocality is false whenever either side has no locality, which is the
+  // no-locality rule above.
   const name = norm(input.name);
   const hit = candidates.find(
     (c) =>
       (c.catalog_item_id ?? null) === null &&
       norm(c.name) === name &&
-      norm(c.locality_name) === locality,
+      sameLocality(c, input),
   );
   return hit?.id ?? null;
 }
 
 /** The columns a neighbour must carry for the rename check. */
-export interface RenameCandidate {
+export interface RenameCandidate extends LocalityParts {
   id: string;
   name: string;
-  locality_key: string | null;
 }
 
 /**
@@ -104,32 +161,23 @@ export interface RenameCandidate {
  * points at the existing place. It never merges, because moving one place's
  * visit history onto another is a decision, not a side effect of fixing a name.
  *
- * SAME locality_key, not same locality_name. The key is city, region, and
- * country, generated by Postgres, so Springfield, Illinois and Springfield,
- * Missouri are different localities here. That is stricter than rule 2 of
- * findDuplicate, which compares locality_name alone.
- *
- * No key means no conflict, for the reason rule 2 gives: a place with no
- * locality (normal for a stadium or a park) shares a locality with nothing.
- * Names compare through norm(), so case and runs of whitespace do not count.
- * Catalog rows are NOT exempt here, unlike rule 2: this refuses rather than
- * absorbs, so there is nothing for a catalog link to protect.
+ * Same locality is sameLocality, the comparison rule 2 of findDuplicate makes,
+ * so a name logging would fold into an existing place is exactly a name
+ * renaming refuses. With no locality there is no conflict, for the reason rule
+ * 2 gives (normal for a stadium or a park). Names compare case and
+ * whitespace-insensitively. Catalog rows are NOT exempt here, unlike rule 2:
+ * this refuses rather than absorbs, so there is nothing for a catalog link to
+ * protect.
  */
 export function findRenameConflict(
   candidates: readonly RenameCandidate[],
-  place: { id: string; locality_key: string | null },
+  place: { id: string } & LocalityParts,
   name: string,
 ): RenameCandidate | null {
-  // Stated, not implied by a truthy check: neither null nor an empty key is a
-  // locality two places can share.
-  if (place.locality_key === null || place.locality_key === "") return null;
   const wanted = norm(name);
   return (
     candidates.find(
-      (c) =>
-        c.id !== place.id &&
-        (c.locality_key ?? null) === place.locality_key &&
-        norm(c.name) === wanted,
+      (c) => c.id !== place.id && norm(c.name) === wanted && sameLocality(c, place),
     ) ?? null
   );
 }
