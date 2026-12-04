@@ -27,8 +27,8 @@ export default async function PlaceDetailPage({
   ]);
   if (!place) notFound();
 
-  // Only a tracked venue has tenants to offer the game chips, and only then is
-  // there a catalog badge to draw.
+  // Only a tracked venue has tenants to offer the game chips, a catalog badge
+  // to draw, and a venue name for the rename dialog to reset to.
   const catalogItem = place.catalog_item_id ? await getCatalogItem(place.catalog_item_id) : null;
 
   return (
@@ -37,6 +37,7 @@ export default async function PlaceDetailPage({
       occasions={occasions}
       tenants={catalogItem?.tenants ?? []}
       catalogs={catalogItem?.catalogs ?? []}
+      venueName={catalogItem?.name ?? null}
       readOnly={isDemoUser(user.id)}
     />
   );

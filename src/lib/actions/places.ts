@@ -12,6 +12,7 @@ import {
   deletePlace,
   deletePlaceVisit,
   getVisitPlaceId,
+  renamePlace,
   updatePlace,
   updatePlaceVisit,
   type PlaceInput,
@@ -105,6 +106,37 @@ export async function updatePlaceAction(
   await updatePlace(id, input);
   revalidateAppData();
   return { placeId: id };
+}
+
+/**
+ * Rename a place, from the pencil beside its title on /places/[id]. "Reset to
+ * venue name" is this same call with the catalog item's name.
+ *
+ * Only the name is written (renamePlace), so the pin, the type, and the
+ * catalog link stay as they were.
+ *
+ * A name the user already has in the same locality is refused, never merged.
+ * The refusal is a result rather than an error string, like needsChoice below:
+ * the dialog words it and links to the place it names, because "add a visit to
+ * it instead" is the next step. The rule is findRenameConflict.
+ */
+export async function renamePlaceAction(
+  id: string,
+  name: string,
+): Promise<
+  | { error: string }
+  | { conflict: { placeId: string; name: string } }
+  | { placeId: string; name: string }
+> {
+  if (await isDemoBlocked()) return { error: DEMO_READONLY_MESSAGE };
+  const next = typeof name === "string" ? name.trim() : "";
+  if (!next) return { error: "A name is required." };
+
+  const result = await renamePlace(id, next);
+  if ("missing" in result) return { error: "That place no longer exists." };
+  if ("conflict" in result) return { conflict: result.conflict };
+  revalidateAppData();
+  return { placeId: id, name: next };
 }
 
 export async function deletePlaceAction(

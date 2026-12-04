@@ -8,6 +8,7 @@ import { ArrowLeftIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 
 import { PlaceEntrySheet } from "@/components/places/place-entry-sheet";
 import { PlaceTypeIcon } from "@/components/places/place-type-icon";
+import { RenamePlaceDialog } from "@/components/places/rename-place-dialog";
 import { TransportModeIcon } from "@/components/transport-mode-icon";
 import { Button } from "@/components/ui/button";
 import {
@@ -54,6 +55,9 @@ interface PlaceDetailProps {
   occasions: Occasion[];
   tenants: string[];
   catalogs: PlaceCatalogRef[];
+  /** The catalog item's own name, which "Reset to venue name" restores. Null
+   * for a place that is not catalog-linked. */
+  venueName?: string | null;
   /** The signed-in demo account: the place and its visits, and no add, edit,
    * or delete control. The actions refuse the demo account regardless; this
    * only stops offering buttons that cannot work. */
@@ -65,12 +69,14 @@ export function PlaceDetail({
   occasions,
   tenants,
   catalogs,
+  venueName = null,
   readOnly = false,
 }: PlaceDetailProps) {
   const router = useRouter();
   const guard = useConnectionGuard();
 
   const [adding, setAdding] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [editingVisit, setEditingVisit] = useState<PlaceVisit | null>(null);
   const [confirmDeletePlace, setConfirmDeletePlace] = useState(false);
   // Set when deleting a visit turns out to be deleting the LAST visit: the
@@ -155,7 +161,20 @@ export function PlaceDetail({
             className={`mt-1 size-5 shrink-0 ${place.catalog_item_id ? "text-brand" : "text-muted-foreground"}`}
           />
           <div className="min-w-0">
-            <h1 className="truncate text-xl font-semibold">{place.name}</h1>
+            <div className="flex min-w-0 items-center gap-1">
+              <h1 className="truncate text-xl font-semibold">{place.name}</h1>
+              {readOnly ? null : (
+                <button
+                  type="button"
+                  aria-label="Rename place"
+                  disabled={busy}
+                  onClick={() => setRenaming(true)}
+                  className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-white/[0.07] hover:text-foreground disabled:opacity-50"
+                >
+                  <PencilIcon className="size-4" />
+                </button>
+              )}
+            </div>
             <p className="text-sm text-muted-foreground">
               {[placeTypeLabel(place.place_type), location].filter(Boolean).join(" · ")}
             </p>
@@ -266,6 +285,19 @@ export function PlaceDetail({
           </Button>
         </div>
       )}
+
+      {renaming ? (
+        <RenamePlaceDialog
+          open
+          onOpenChange={(next) => {
+            if (!next) setRenaming(false);
+          }}
+          placeId={place.id}
+          currentName={place.name}
+          venueName={venueName}
+          onRenamed={() => router.refresh()}
+        />
+      ) : null}
 
       {adding ? (
         <PlaceEntrySheet

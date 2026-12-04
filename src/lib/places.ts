@@ -1,6 +1,11 @@
 import { requireUser } from "@/lib/current-user";
 import { parseEwkbPoint, pointEwkt } from "@/lib/geo";
-import { findDuplicate, type DuplicateCandidate } from "@/lib/place-dedup";
+import {
+  findDuplicate,
+  findRenameConflict,
+  type DuplicateCandidate,
+  type RenameCandidate,
+} from "@/lib/place-dedup";
 import { toTransportMode, type TransportMode } from "@/lib/transport";
 import type {
   Occasion,
@@ -386,6 +391,73 @@ export async function updatePlace(id: string, input: PlaceInput): Promise<Place>
     .single();
   if (error) throw error;
   return withPoint(data as unknown as GeomRow & Record<string, unknown>) as unknown as Place;
+}
+
+export type RenamePlaceResult =
+  | { renamed: true }
+  | { conflict: { placeId: string; name: string } }
+  | { missing: true };
+
+/**
+ * Change a place's name and nothing else.
+ *
+ * Not updatePlace(), which rewrites every column from a full PlaceInput: a
+ * rename that round-tripped geom, type, and the catalog link through the
+ * client could move a pin or drop a link by accident, for the sake of a
+ * spelling fix.
+ *
+ * The duplicate RULE is findRenameConflict in lib/place-dedup.ts. This reads
+ * its candidates, narrowed to the same locality_key in SQL, and the names are
+ * compared in memory with the normalisation the create path uses. An ilike
+ * filter would treat a typed % or _ as a wildcard.
+ *
+ * All three statements name the owner, the update included. RLS would refuse
+ * the update on somebody else's row, but the two reads would see a shared
+ * profile's places without the filter, and the filter is the boundary.
+ *
+ * An unchanged name writes nothing and is not checked: there is no NEW name,
+ * so a duplicate that already existed is not this rename's to refuse.
+ */
+export async function renamePlace(id: string, name: string): Promise<RenamePlaceResult> {
+  const { supabase, user } = await requireUser();
+  const next = name.trim();
+
+  const { data, error } = await supabase
+    .from("places")
+    .select("id,name,locality_key")
+    .eq("user_id", user.id)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw error;
+  const place = data as RenameCandidate | null;
+  if (!place) return { missing: true };
+  if (place.name === next) return { renamed: true };
+
+  if (place.locality_key !== null && place.locality_key !== "") {
+    const { data: neighbours, error: neighboursError } = await supabase
+      .from("places")
+      .select("id,name,locality_key")
+      .eq("user_id", user.id)
+      .eq("locality_key", place.locality_key)
+      .neq("id", id)
+      // Oldest first, so the place the refusal names is deterministic.
+      .order("created_at", { ascending: true });
+    if (neighboursError) throw neighboursError;
+    const clash = findRenameConflict((neighbours ?? []) as RenameCandidate[], place, next);
+    if (clash) return { conflict: { placeId: clash.id, name: clash.name } };
+  }
+
+  const { data: updated, error: updateError } = await supabase
+    .from("places")
+    .update({ name: next })
+    .eq("user_id", user.id)
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
+  if (updateError) throw updateError;
+  // Deleted between the read and the write, in another tab.
+  if (!updated) return { missing: true };
+  return { renamed: true };
 }
 
 export async function deletePlace(id: string): Promise<void> {
