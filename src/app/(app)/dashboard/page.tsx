@@ -26,7 +26,9 @@ import { DashboardBucket } from "@/components/bucket-list/dashboard-bucket";
 import { StatsOverview } from "@/components/stats/stats-overview";
 import { DiscoveryProvider } from "@/components/discover/discovery-host";
 
-export const metadata = { title: "Dashboard" };
+// The home tab shows the bare app name, matching the other Batch Apps.
+// `absolute` opts out of the root "%s | BatchPort" template.
+export const metadata = { title: { absolute: "BatchPort" } };
 
 // The authenticated dashboard mirrors the demo and share layout (globe, stats
 // summary, trips, bucket list) but keeps the editing affordances: add trip,
