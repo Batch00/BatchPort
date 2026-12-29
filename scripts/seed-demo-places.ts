@@ -13,11 +13,14 @@
 // and every place goes through findDuplicate from lib/place-dedup.ts, so a
 // re-run is a no-op.
 //
-// The persona's eleven trips are all outside the US, so these are the US side
+// The persona's trips are all outside the US, so these are the US side
 // of the same traveller: dated into the gaps between those trips and all in
 // the past, so every one counts to date. Place names are places, never events.
 // Occasion labels are generic ("Homecoming weekend"), never a person's name:
 // this is a public profile. No notes, for the same reason.
+//
+// The dates here are where the visits START. batchport.roll_demo_dates() moves
+// them a year at a time together with the completed trips.
 
 import { adminClient } from "./places-db";
 import {

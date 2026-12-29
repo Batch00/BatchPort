@@ -130,10 +130,17 @@ export interface SeedBucketItem {
 
 // --- Showcase dataset ------------------------------------------------------
 
-// A fictional travel history. Eight completed trips across six continents from
-// 2019 to early 2026 (2020 is empty and 2021 holds one short trip, which is
-// what the years actually looked like), one ongoing trip straddling today, and
-// two planned trips ahead of it.
+// A fictional travel history. Nine completed trips across six continents (one
+// year in the run is empty), one ongoing trip straddling today, and two planned
+// trips ahead of it.
+//
+// The dates here are only where the trips START. In the database a nightly job,
+// batchport.roll_demo_dates() (scripts/sql/2026-12-29-demo-roll-dates.sql),
+// keeps them current: "Singapore to Borneo" slides so today is always its fifth
+// day, and everything else moves by whole years so its seasons still fit. So
+// keep notes free of anything tied to one particular year, keep "Singapore to
+// Borneo" free of anything tied to a season, and after a full reseed run
+// select batchport.roll_demo_dates(); in the SQL editor.
 
 export const TRIPS: SeedTrip[] = [
   {
@@ -297,7 +304,7 @@ export const TRIPS: SeedTrip[] = [
     end: "2021-11-04",
     status: "completed",
     notes:
-      "Six days squeezed around a Friday off. The first trip after everything reopened, and it felt like it.",
+      "Six days squeezed around a Friday off. Short trips can still be big ones.",
     destinations: [
       {
         city: "Mexico City",
@@ -1087,7 +1094,7 @@ export const TRIPS: SeedTrip[] = [
     name: "Fjords and Midnight Sun",
     start: "2026-07-18",
     end: "2026-08-02",
-    status: "ongoing",
+    status: "completed",
     notes:
       "Two weeks up the coast, chasing daylight that never quite goes away.",
     destinations: [
@@ -1141,7 +1148,7 @@ export const TRIPS: SeedTrip[] = [
           {
             name: "Naeroyfjord kayak",
             slug: "activity",
-            status: "planned",
+            rating: 10,
             day: 2,
             lat: 60.8626,
             lng: 7.1116,
@@ -1149,7 +1156,7 @@ export const TRIPS: SeedTrip[] = [
           {
             name: "Stegastein viewpoint",
             slug: "viewpoint",
-            status: "planned",
+            rating: 9,
             day: 2,
             notes: "Bus leaves at 10:15 from the pier",
             lat: 60.9083,
@@ -1158,7 +1165,7 @@ export const TRIPS: SeedTrip[] = [
           {
             name: "Aegir Brewpub dinner",
             slug: "restaurant",
-            status: "planned",
+            rating: 8,
             day: 2,
             lat: 60.8632,
             lng: 7.1141,
@@ -1166,7 +1173,7 @@ export const TRIPS: SeedTrip[] = [
           {
             name: "Brekkefossen hike",
             slug: "nature",
-            status: "planned",
+            rating: 7,
             day: 3,
           },
         ],
@@ -1183,7 +1190,7 @@ export const TRIPS: SeedTrip[] = [
           {
             name: "Midnight sun at Fjellheisen",
             slug: "viewpoint",
-            status: "planned",
+            rating: 10,
             day: 1,
             notes: "Go near midnight, that is the entire point",
             lat: 69.6353,
@@ -1192,7 +1199,7 @@ export const TRIPS: SeedTrip[] = [
           {
             name: "Arctic Cathedral",
             slug: "attraction",
-            status: "planned",
+            rating: 8,
             day: 1,
             lat: 69.6501,
             lng: 18.9905,
@@ -1200,21 +1207,149 @@ export const TRIPS: SeedTrip[] = [
           {
             name: "Whale safari",
             slug: "nature",
-            status: "planned",
+            rating: 7,
             day: 2,
           },
           {
             name: "Sami reindeer camp",
             slug: "activity",
-            status: "planned",
+            rating: 8,
             day: 3,
           },
           {
             name: "Emmas Drommekjokken",
             slug: "restaurant",
-            status: "planned",
+            rating: 9,
             day: 4,
             notes: "Book ahead, it is a very small room",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    name: "Singapore to Borneo",
+    start: "2026-12-25",
+    end: "2027-01-05",
+    status: "ongoing",
+    notes:
+      "Twelve days close to the equator, where the forecast never changes: hot, then rain, then hot again.",
+    destinations: [
+      {
+        city: "Singapore",
+        country: "Singapore",
+        lat: 1.3521,
+        lng: 103.8198,
+        code: "SG",
+        arrival: "2026-12-25",
+        departure: "2026-12-28",
+        experiences: [
+          { name: "Gardens by the Bay after dark", slug: "attraction", rating: 9 },
+          {
+            name: "Maxwell Food Centre",
+            slug: "restaurant",
+            rating: 10,
+            notes: "Chicken rice first, then whatever has the longest queue",
+          },
+          { name: "National Gallery Singapore", slug: "museum", rating: 8 },
+          { name: "Tiong Bahru morning walk", slug: "activity", rating: 7 },
+          {
+            name: "Singapore Botanic Gardens",
+            slug: "nature",
+            rating: 9,
+            notes: "Go early, it is a sauna by ten",
+          },
+        ],
+      },
+      {
+        city: "Kuala Lumpur",
+        country: "Malaysia",
+        lat: 3.139,
+        lng: 101.6869,
+        code: "MY",
+        arrival: "2026-12-28",
+        departure: "2027-01-01",
+        experiences: [
+          {
+            name: "Petronas Towers from KLCC Park",
+            slug: "viewpoint",
+            rating: 9,
+            day: 1,
+          },
+          { name: "Jalan Alor dinner", slug: "restaurant", rating: 8, day: 1 },
+          {
+            name: "Batu Caves",
+            slug: "attraction",
+            status: "planned",
+            day: 2,
+            notes: "All 272 steps, before the heat",
+            lat: 3.2379,
+            lng: 101.684,
+          },
+          {
+            name: "Thean Hou Temple",
+            slug: "attraction",
+            status: "planned",
+            day: 2,
+            lat: 3.1218,
+            lng: 101.6878,
+          },
+          {
+            name: "Islamic Arts Museum",
+            slug: "museum",
+            status: "planned",
+            day: 3,
+            lat: 3.1419,
+            lng: 101.6899,
+          },
+          {
+            name: "Central Market",
+            slug: "shopping",
+            status: "planned",
+            day: 4,
+            lat: 3.1457,
+            lng: 101.6953,
+          },
+        ],
+      },
+      {
+        city: "Kuching",
+        country: "Malaysia",
+        lat: 1.5535,
+        lng: 110.3593,
+        code: "MY",
+        arrival: "2027-01-01",
+        departure: "2027-01-05",
+        experiences: [
+          {
+            name: "Sarawak laksa breakfast",
+            slug: "restaurant",
+            status: "planned",
+            day: 2,
+          },
+          {
+            name: "Semenggoh orangutan sanctuary",
+            slug: "nature",
+            status: "planned",
+            day: 2,
+            notes: "Arrive before the morning feeding",
+            lat: 1.4015,
+            lng: 110.3145,
+          },
+          {
+            name: "Bako National Park",
+            slug: "nature",
+            status: "planned",
+            day: 3,
+            notes: "Boat depends on the tide, check the day before",
+            lat: 1.7167,
+            lng: 110.4667,
+          },
+          {
+            name: "Borneo Cultures Museum",
+            slug: "museum",
+            status: "planned",
+            day: 4,
           },
         ],
       },
@@ -1685,7 +1820,7 @@ export const TRANSPORT_LEGS: Record<
       mode: "train",
       carrier: "Bergensbanen",
       durationMinutes: 415,
-      notes: "Snow on the Hardangervidda in June.",
+      notes: "Still snow on the Hardangervidda in July.",
     },
     Flam: {
       mode: "ferry",
@@ -1693,6 +1828,11 @@ export const TRANSPORT_LEGS: Record<
       durationMinutes: 140,
     },
     Tromso: { mode: "flight", carrier: "WF 924", durationMinutes: 150 },
+  },
+  "Singapore to Borneo": {
+    Singapore: { mode: "flight", carrier: "SQ 317", durationMinutes: 790 },
+    "Kuala Lumpur": { mode: "bus", carrier: "Aeroline", durationMinutes: 330 },
+    Kuching: { mode: "flight", carrier: "AK 5204", durationMinutes: 110 },
   },
   "Silk Road Autumn": {
     Istanbul: { mode: "flight", carrier: "TK 1980", durationMinutes: 235 },
@@ -1710,7 +1850,7 @@ export const TRANSPORT_LEGS: Record<
 
 // --- Expenses ---------------------------------------------------------------
 //
-// Fictional ledgers for the demo account. Two trips rather than all eleven,
+// Fictional ledgers for the demo account. Two trips rather than all of them,
 // deliberately: a demo needs enough to show the shape of the feature, and a
 // third invented ledger would be more fixture to review for nothing extra
 // demonstrated. Two is also the minimum that makes a cross-trip comparison

@@ -16,11 +16,12 @@
 //   2025  Down Under and Across the Ditch
 //   2026  Iceland Ring Road
 //   2026  Fjords and Midnight Sun
+//   2026  Singapore to Borneo
 
 import type { GlobeArc, GlobeDestination } from "@/components/map/globe-types";
 
 /** ISO 3166-1 alpha-2 codes, matched against ISO_A2_EH in countries.geojson. */
-const visitedCountryCodes: string[] = ["AR","AT","AU","BO","CZ","DE","HU","IS","JP","KE","KH","LA","MX","NL","NO","NZ","PE","TH","TZ","VN"];
+const visitedCountryCodes: string[] = ["AR","AT","AU","BO","CZ","DE","HU","IS","JP","KE","KH","LA","MX","MY","NL","NO","NZ","PE","SG","TH","TZ","VN"];
 
 const destinations: GlobeDestination[] = [
   {
@@ -421,6 +422,36 @@ const destinations: GlobeDestination[] = [
     countryCode: "NO",
     lat: 69.6492,
     lng: 18.9553,
+    categoryColor: "#14B8A6",
+  },
+  {
+    id: "dest-singapore-to-borneo-singapore",
+    tripId: "trip-singapore-to-borneo",
+    tripName: "Singapore to Borneo",
+    name: "Singapore",
+    countryCode: "SG",
+    lat: 1.3521,
+    lng: 103.8198,
+    categoryColor: "#3B82F6",
+  },
+  {
+    id: "dest-singapore-to-borneo-kuala-lumpur",
+    tripId: "trip-singapore-to-borneo",
+    tripName: "Singapore to Borneo",
+    name: "Kuala Lumpur",
+    countryCode: "MY",
+    lat: 3.139,
+    lng: 101.6869,
+    categoryColor: "#14B8A6",
+  },
+  {
+    id: "dest-singapore-to-borneo-kuching",
+    tripId: "trip-singapore-to-borneo",
+    tripName: "Singapore to Borneo",
+    name: "Kuching",
+    countryCode: "MY",
+    lat: 1.5535,
+    lng: 110.3593,
     categoryColor: null,
   },
 ].map((destination) => ({
@@ -646,6 +677,20 @@ const arcs: GlobeArc[] = [
     tripName: "Fjords and Midnight Sun",
     sourceCity: "Flam",
     targetCity: "Tromso",
+  },
+  {
+    sourcePosition: [103.8198, 1.3521],
+    targetPosition: [101.6869, 3.139],
+    tripName: "Singapore to Borneo",
+    sourceCity: "Singapore",
+    targetCity: "Kuala Lumpur",
+  },
+  {
+    sourcePosition: [101.6869, 3.139],
+    targetPosition: [110.3593, 1.5535],
+    tripName: "Singapore to Borneo",
+    sourceCity: "Kuala Lumpur",
+    targetCity: "Kuching",
   },
 ];
 

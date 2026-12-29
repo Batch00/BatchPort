@@ -111,6 +111,18 @@ tiles, pins, and the recent strip as plain cards. A signed-in demo session
 reads places everywhere with every write control hidden, and every places
 server action and `/api/places/search` refuse it at the server.
 
+**The demo's dates move by themselves.** `batchport.roll_demo_dates()`
+(`scripts/sql/2026-12-29-demo-roll-dates.sql`, pg_cron job
+`demo-roll-batchport`, 09:20 UTC) keeps "Singapore to Borneo" on its fifth day,
+and moves everything else by whole years so the seasons still fit: completed
+trips, their expenses and the places together, each planned trip and bucket list
+target date on its own once it is less than 30 days away. So the dates in
+`scripts/demo-dataset.ts` and `scripts/seed-demo-places.ts` are only starting
+points: demo notes must not name a year, and that one trip must not name a
+season. After a full `npm run seed-demo -- --reset`, run
+`select batchport.roll_demo_dates();`. `-- --add-trip "Name"` adds one fixture
+trip without touching the rest.
+
 **Anon access is tested, not inferred.** `npm run check-places-anon` reads
 every view and table the public places surfaces read, through the anon key and
 the service role, and fails on any difference. A missing grant raises; a
@@ -1757,6 +1769,7 @@ no timezone chip. Nothing in the app prompts the user to set one.
 | Seed script | `scripts/seed-trips.ts` |
 | Demo showcase fixture | `scripts/demo-dataset.ts` |
 | Demo reset and reseed | `scripts/seed-demo.ts` |
+| Nightly job that keeps the demo's dates current | `scripts/sql/2026-12-29-demo-roll-dates.sql` |
 | Landing fallback generator | `scripts/generate-mock-globe.ts` |
 | PWA icon generator | `scripts/generate-icons.mjs` |
 

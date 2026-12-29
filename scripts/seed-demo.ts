@@ -23,6 +23,10 @@
 //   - .env.local holds NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.
 //
 // Run with: npm run seed-demo -- --reset
+// Then, in the SQL editor: select batchport.roll_demo_dates();
+//
+// To add one trip that is in the fixture but not in the account yet, leaving
+// everything else alone: npm run seed-demo -- --add-trip "Trip name"
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -36,6 +40,7 @@ import {
   TRIPS,
   type ExperienceStatus,
   type SeedDestination,
+  type SeedTrip,
 } from "./demo-dataset";
 
 const BASE_URL = "http://localhost:3000";
@@ -379,6 +384,7 @@ async function seedTrips(
   supabase: SeedClient,
   userId: string,
   categoryMap: Map<string, string>,
+  trips: SeedTrip[] = TRIPS,
 ): Promise<{ totals: SeedTotals; tripIds: Map<string, string> }> {
   const totals: SeedTotals = {
     trips: 0,
@@ -390,7 +396,7 @@ async function seedTrips(
   };
   const tripIds = new Map<string, string>();
 
-  for (const trip of TRIPS) {
+  for (const trip of trips) {
     console.log(`\n=== ${trip.name} (${trip.status}) ===`);
 
     const { data: tripRow, error: tripError } = await supabase
@@ -535,7 +541,9 @@ async function seedTrips(
         }
         const visitedDate =
           status === "done"
-            ? visitedDateFor(dest, doneIndex++, doneExperiences.length)
+            ? exp.day
+              ? addDays(dest.arrival, exp.day - 1)
+              : visitedDateFor(dest, doneIndex++, doneExperiences.length)
             : null;
         const expInsert = {
           destination_id: destId,
@@ -875,7 +883,18 @@ async function main() {
   // The expenses-only path rewrites one table and regenerates it from this
   // file, so it does not carry the --reset warning the full rebuild does.
   const expensesOnly = argv.includes("--expenses-only");
-  if (!expensesOnly && !argv.includes("--reset")) {
+  // Only ever inserts, so it carries no --reset warning either.
+  const addTripFlag = argv.indexOf("--add-trip");
+  const tripToAdd =
+    addTripFlag === -1
+      ? null
+      : TRIPS.find((trip) => trip.name === argv[addTripFlag + 1]);
+  if (tripToAdd === undefined) {
+    throw new Error(
+      `--add-trip needs a trip name from scripts/demo-dataset.ts. Got "${argv[addTripFlag + 1] ?? ""}".`,
+    );
+  }
+  if (!expensesOnly && !tripToAdd && !argv.includes("--reset")) {
     throw new Error(
       "Refusing to run without --reset. This script DELETES all demo travel data before reseeding it. Run: npm run seed-demo -- --reset\n" +
         "To reseed only the expense ledgers, leaving photos and trips alone: npm run seed-demo -- --expenses-only",
@@ -923,6 +942,30 @@ async function main() {
     (categories ?? []).map((c: { id: string; slug: string }) => [c.slug, c.id]),
   );
   console.log(`Loaded ${categoryMap.size} categories.`);
+
+  if (tripToAdd) {
+    const { count, error } = await supabase
+      .from("trips")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("name", tripToAdd.name);
+    if (error) throw error;
+    if (count !== 0) {
+      throw new Error(`The demo already has "${tripToAdd.name}". Nothing was added.`);
+    }
+
+    const { totals } = await seedTrips(supabase, userId, categoryMap, [tripToAdd]);
+    console.log(
+      `\nAdded ${totals.trips} trip, ${totals.destinations} of ${tripToAdd.destinations.length} stops, ${totals.experiences} experiences, ${totals.photos} photos, ${totals.transport} transport legs.`,
+    );
+    const afterAdd = await countOtherUsers(supabase, userId);
+    if (!reportOtherUserDelta(before, afterAdd)) {
+      throw new Error(
+        "Non-demo row counts changed. Investigate before trusting this run.",
+      );
+    }
+    return;
+  }
 
   console.log("\n=== Reset ===");
   await resetDemoData(supabase, userId);
