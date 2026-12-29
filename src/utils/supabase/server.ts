@@ -1,6 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
+import { sessionSafeFetch } from "@/utils/supabase/fetch";
+
 // Server-side Supabase client for Server Components, Route Handlers, and
 // Server Actions. Scoped to the "batchport" schema.
 // Note: cookies() is async in this Next.js version, so this factory is async.
@@ -12,6 +14,7 @@ export async function createClient() {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
       db: { schema: "batchport" },
+      global: { fetch: sessionSafeFetch },
       cookies: {
         getAll() {
           return cookieStore.getAll();

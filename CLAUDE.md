@@ -408,6 +408,8 @@ Access requests go only through the form on batch-apps.com, which reviews them a
 
 **Signing out is always `signOut({ scope: "local" })`**, for real accounts and the demo. Every Batch App shares one Supabase user and the default scope is `global`, which ends that user's session in every app on every device. It lives in the `POST /auth/sign-out` route, which clears this app's auth cookies even when Supabase fails or takes more than 3 seconds. It is a route and not a server action because the proxy refreshes the session before an action runs, which hangs or redirects during an outage; `src/proxy.ts` lets that one path through untouched. For the same reason as the local scope, every redirect `src/proxy.ts` returns goes through `redirectTo()`, which copies the refreshed auth cookies with their options, deletions included: a dropped rotated cookie signs the user out later.
 
+**A temporary Supabase error is not a sign-out.** On a network error, 429, 5xx, or no answer in 5 seconds, `src/proxy.ts` shows `/cant-connect` at the same address (it retries by itself) and answers fetches with a 503; public routes other than `/` render as usual. Return any new response there through `withAuthCookies()`. `sessionSafeFetch` (`src/utils/supabase/fetch.ts`) keeps supabase-js from deleting the session on those errors, so pass it to every client that holds a session. The retry page is not `/offline`: that one is for a device with no network.
+
 1. The user receives the Supabase invite email, clicks it, and lands on `/auth/setup-password` to set a password.
 2. After password setup, the PKCE exchange at `/auth/callback` creates the session and redirects to `/dashboard`.
 
@@ -1630,6 +1632,8 @@ no timezone chip. Nothing in the app prompts the user to set one.
 | Sessionless anon Supabase client (cache-safe) | `src/utils/supabase/public.ts` |
 | Admin (service-role) Supabase client | `src/utils/supabase/admin.ts` |
 | Session refresh and route protection | `src/proxy.ts` |
+| Keeps the session through temporary Supabase errors | `src/utils/supabase/fetch.ts` |
+| Retry page while Supabase is unreachable | `src/app/cant-connect/page.tsx` |
 | Domain types (mirrors Postgres schema) | `src/lib/types.ts` |
 | Demo user ID constant | `src/lib/constants.ts` |
 | requireUser() helper | `src/lib/current-user.ts` |

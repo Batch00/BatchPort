@@ -1,5 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
+
+import { sessionSafeFetch } from "@/utils/supabase/fetch";
 
 // Refreshes the Supabase auth session on every matched request and forwards
 // the rotated auth cookies to both the request and the response. After the
@@ -8,6 +11,10 @@ import { NextResponse, type NextRequest } from "next/server";
 //
 // Naming note: Next.js 16 renamed the "middleware" file convention to "proxy".
 // This file is the former src/middleware.ts.
+
+// supabase-js retries a failed refresh for up to 30 seconds. Stop waiting well
+// before the hosting limit for the proxy.
+const SESSION_CHECK_TIMEOUT_MS = 5000;
 
 // Routes reachable without a session. Everything else requires authentication.
 const PUBLIC_ROUTES = [
@@ -60,6 +67,7 @@ export async function proxy(request: NextRequest) {
 
   const supabase = createServerClient(supabaseUrl, supabaseKey, {
     db: { schema: "batchport" },
+    global: { fetch: sessionSafeFetch },
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -78,24 +86,52 @@ export async function proxy(request: NextRequest) {
 
   // Important: call getUser() right after creating the client and do not run
   // other logic in between. getUser() revalidates the token and triggers the
-  // cookie rotation handled by setAll above.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // cookie rotation handled by setAll above. null means the check timed out.
+  const check = await Promise.race([
+    supabase.auth.getUser(),
+    new Promise<null>((resolve) =>
+      setTimeout(() => resolve(null), SESSION_CHECK_TIMEOUT_MS),
+    ),
+  ]);
 
   const { pathname } = request.nextUrl;
 
-  // Carry any rotated auth cookies onto a redirect so the refresh is not lost.
+  // Carry any rotated auth cookies onto another response so the refresh is not
+  // lost.
+  function withAuthCookies(other: NextResponse) {
+    response.cookies.getAll().forEach((cookie) => {
+      other.cookies.set(cookie);
+    });
+    return other;
+  }
+
   function redirectTo(path: string) {
     const url = request.nextUrl.clone();
     url.pathname = path;
     url.search = "";
-    const redirect = NextResponse.redirect(url);
-    response.cookies.getAll().forEach((cookie) => {
-      redirect.cookies.set(cookie);
-    });
-    return redirect;
+    return withAuthCookies(NextResponse.redirect(url));
   }
+
+  // A temporary error is not a sign-out, so never treat it as one. "/" is
+  // included because the installed app opens there. A visitor with no session
+  // never gets here: there is nothing to check.
+  if (!check || isAuthRetryableFetchError(check.error)) {
+    if (isPublicRoute(pathname) && pathname !== "/") return response;
+
+    // Pages get the retry screen at the same address. Fetches get a plain 503,
+    // which makes Next.js reload the page in full. Accept tells them apart, not
+    // sec-fetch-dest, which the service worker can change on a navigation.
+    if (request.headers.get("accept")?.includes("text/html")) {
+      return withAuthCookies(
+        NextResponse.rewrite(new URL("/cant-connect", request.url)),
+      );
+    }
+    return withAuthCookies(
+      NextResponse.json({ error: "Can't connect, try again" }, { status: 503 }),
+    );
+  }
+
+  const { user } = check.data;
 
   // Unauthenticated visitor on a protected route: send them to the landing page.
   if (!user && !isPublicRoute(pathname)) {
