@@ -355,8 +355,11 @@ async function checkSignedIn(): Promise<void> {
     // signed-out and every "no expenses" assertion passes for the wrong
     // reason. /dashboard is protected, so reaching it proves the session is
     // live. This is what makes the hand-built cookie safe to rely on.
+    // Asserted on the app nav being PRESENT, not on the landing copy being
+    // absent: that copy depends on REQUEST_ACCESS_ENABLED, and a missing
+    // phrase would pass here without proving anything.
     const dashboard = await fetchAs("/dashboard", cookie);
-    const authed = !dashboard.includes("BatchPort is invite-only");
+    const authed = dashboard.includes("Sign out");
     report(
       "PRECONDITION: the throwaway session is accepted by the app",
       authed,

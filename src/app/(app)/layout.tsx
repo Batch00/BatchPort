@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
 
+import { REQUEST_ACCESS_ENABLED } from "@/lib/constants";
 import { requireUser } from "@/lib/current-user";
 import { isDemoUser } from "@/lib/demo";
 import { AppNav } from "@/components/app-nav";
-import { signOut } from "./actions";
 
 // Every route in this group reads the session via cookies() and is inherently
 // per-request. Forcing dynamic here (it propagates to all child pages) avoids
@@ -33,11 +33,12 @@ export default async function AppLayout({
 
   return (
     <div className="flex min-h-dvh flex-col bg-[#0a0a0a]">
-      <AppNav email={user.email ?? ""} signOut={signOut} />
+      <AppNav email={user.email ?? ""} />
 
       {demo ? (
         <div className="border-b border-brand/20 bg-brand/10 px-4 py-2 text-center text-xs text-foreground/70 sm:px-6">
-          You are viewing a demo. Data is read-only. Request access at{" "}
+          You are viewing a demo. Data is read-only.{" "}
+          {REQUEST_ACCESS_ENABLED ? "Request access at" : "See more at"}{" "}
           <a
             href="https://www.batch-apps.com"
             className="font-medium text-brand underline underline-offset-4 transition-colors hover:text-brand/80"

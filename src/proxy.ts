@@ -41,6 +41,12 @@ function isPublicRoute(pathname: string): boolean {
 }
 
 export async function proxy(request: NextRequest) {
+  // Signing out must work while Supabase is failing or stalled, so it skips the
+  // refresh below. The route clears the auth cookies itself.
+  if (request.nextUrl.pathname === "/auth/sign-out") {
+    return NextResponse.next({ request });
+  }
+
   let response = NextResponse.next({ request });
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;

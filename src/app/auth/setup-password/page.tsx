@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Loader2Icon } from "lucide-react";
 
+import { REQUEST_ACCESS_ENABLED } from "@/lib/constants";
 import { createClient } from "@/utils/supabase/client";
 import { Button } from "@/components/ui/button";
 import {
@@ -45,7 +46,9 @@ export default function SetupPasswordPage() {
       if (!accessToken || !refreshToken) {
         if (active) {
           setSessionError(
-            "This link is invalid or has expired. Request a new invite at batch-apps.com.",
+            REQUEST_ACCESS_ENABLED
+              ? "This link is invalid or has expired. Request a new invite at batch-apps.com."
+              : "This link is invalid or has expired.",
           );
           setReady(true);
         }
@@ -60,7 +63,9 @@ export default function SetupPasswordPage() {
       if (!active) return;
       if (setErr) {
         setSessionError(
-          "We could not verify your invite. Request a new one at batch-apps.com.",
+          REQUEST_ACCESS_ENABLED
+            ? "We could not verify your invite. Request a new one at batch-apps.com."
+            : "We could not verify your invite.",
         );
       }
       // Drop the tokens from the address bar once consumed.

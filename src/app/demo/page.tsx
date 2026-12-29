@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeftIcon } from "lucide-react";
 
+import { REQUEST_ACCESS_ENABLED } from "@/lib/constants";
 import { getDemoUserId, getSharedProfile } from "@/lib/share-data";
 import { SharedProfileView } from "@/components/share/shared-profile-view";
 
@@ -38,16 +39,21 @@ export default async function DemoPage() {
             Back to Batch<span className="text-brand">Port</span>
           </span>
         </Link>
-        <a
-          href="https://www.batch-apps.com"
-          className="text-sm text-brand underline-offset-4 transition-colors hover:underline"
-        >
-          Sign up
-        </a>
+        {REQUEST_ACCESS_ENABLED ? (
+          <a
+            href="https://www.batch-apps.com"
+            className="text-sm text-brand underline-offset-4 transition-colors hover:underline"
+          >
+            Sign up
+          </a>
+        ) : null}
       </header>
 
       <div className="border-b border-brand/20 bg-brand/10 px-4 py-2 text-center text-xs text-foreground/70 sm:px-6">
-        You are viewing a demo of BatchPort. Request your own account at{" "}
+        You are viewing a demo of BatchPort.{" "}
+        {REQUEST_ACCESS_ENABLED
+          ? "Request your own account at"
+          : "Data is read-only. See more at"}{" "}
         <a
           href="https://www.batch-apps.com"
           className="font-medium text-brand underline underline-offset-4 transition-colors hover:text-brand/80"

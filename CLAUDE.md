@@ -170,6 +170,7 @@ One route group exists:
 
 Outside that group (these are real URL segments, not route groups):
 - `auth/callback` and `auth/setup-password`: PKCE exchange and password setup for invite recipients
+- `auth/sign-out`: the one sign-out path (POST only)
 - `demo/`: sessionless public demo page
 - `share/[slug]/`: public user profile page
 - `api/`: external integration endpoints
@@ -402,6 +403,10 @@ The map is initialized once in a `useEffect` with a stable ref. Live data change
 ### Auth Flow
 
 Access requests go only through the form on batch-apps.com, which reviews them and sends the Supabase invite. BatchPort has no request, approve, or deny routes of its own: every "Request access" affordance in the app (the landing page, /demo, the demo banner, the discovery panel's conversion link) is a plain link to batch-apps.com. Do not add an in-app request pipeline back.
+
+**`REQUEST_ACCESS_ENABLED` in `lib/constants.ts` hides all of those affordances, and it is off** (the apps are for personal use for now; the demos stay public). Off, the landing page says sign-ups are closed, the demo banners and `DEMO_READONLY_MESSAGE` keep saying the data is read-only and point to "See more at batch-apps.com", and the buttons that only request access are not rendered. On, every surface reads as it did before the setting. New access copy goes behind the same constant, and no check script may assert on either wording.
+
+**Signing out is always `signOut({ scope: "local" })`**, for real accounts and the demo. Every Batch App shares one Supabase user and the default scope is `global`, which ends that user's session in every app on every device. It lives in the `POST /auth/sign-out` route, which clears this app's auth cookies even when Supabase fails or takes more than 3 seconds. It is a route and not a server action because the proxy refreshes the session before an action runs, which hangs or redirects during an outage; `src/proxy.ts` lets that one path through untouched. For the same reason as the local scope, every redirect `src/proxy.ts` returns goes through `redirectTo()`, which copies the refreshed auth cookies with their options, deletions included: a dropped rotated cookie signs the user out later.
 
 1. The user receives the Supabase invite email, clicks it, and lands on `/auth/setup-password` to set a password.
 2. After password setup, the PKCE exchange at `/auth/callback` creates the session and redirects to `/dashboard`.

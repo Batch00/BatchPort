@@ -24,6 +24,7 @@ import { addPoiExperienceAction } from "@/lib/actions/experiences";
 import { CountryFlag } from "@/components/country-flag";
 import { CountryFactsRow } from "@/components/discover/country-facts";
 import { ClimateSection } from "@/components/discover/climate-line";
+import { REQUEST_ACCESS_ENABLED } from "@/lib/constants";
 import { placeKey } from "@/lib/geo";
 import { cn } from "@/lib/utils";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -153,7 +154,10 @@ function formatPopulation(population: number | null): string | null {
 // The one conversion treatment for read-only surfaces: styled like the primary
 // action it replaces, but linking out to the request-access site instead of
 // performing any write. Used identically for the country and city actions.
+// Renders nothing while REQUEST_ACCESS_ENABLED is off; the action rows that
+// hold it are empty:hidden so no gap is left where it was.
 function ConversionCta() {
+  if (!REQUEST_ACCESS_ENABLED) return null;
   return (
     <a
       href="https://www.batch-apps.com"
@@ -375,7 +379,7 @@ function CountryBody({
         />
       ) : null}
 
-      <div className="mt-4 flex flex-col gap-2">
+      <div className="mt-4 flex flex-col gap-2 empty:hidden">
         {onList ? (
           <Button variant="secondary" className="w-full" disabled>
             <CheckIcon className="text-brand" />
@@ -552,7 +556,7 @@ function CityBody({
       {readOnly ? (
         // Both mutation actions collapse into the one conversion treatment;
         // the truthful bucket state keeps showing for the profile's own items.
-        <div className="mt-4 flex flex-col gap-2">
+        <div className="mt-4 flex flex-col gap-2 empty:hidden">
           {onList ? (
             <Button variant="secondary" className="w-full" disabled>
               <CheckIcon className="text-brand" />
@@ -867,7 +871,7 @@ function PoiBody({
         <SummaryBlock summary={detail?.summary ?? null} loading={loading} />
       )}
 
-      <div className="mt-4 flex flex-col gap-2">
+      <div className="mt-4 flex flex-col gap-2 empty:hidden">
         {readOnly ? (
           <ConversionCta />
         ) : (

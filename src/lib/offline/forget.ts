@@ -11,7 +11,7 @@ import { clearOfflineStorage } from "./db";
 // could open /offline and read the previous user's trips, which is a data leak
 // dressed up as a cache.
 //
-// It runs from the sign-out form's onSubmit rather than the server action,
+// It runs from the sign-out form's onSubmit rather than the sign-out route,
 // because only the browser can reach browser storage. It is fire and forget
 // and deliberately does not block the submit: the sign-out itself must not
 // hang on IndexedDB, and anything left behind is overwritten by the next

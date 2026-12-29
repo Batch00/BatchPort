@@ -9,6 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { REQUEST_ACCESS_ENABLED } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
 // Interactive landing actions overlaid on the globe. Sign-in happens in-place
@@ -110,16 +111,23 @@ export function LandingActions() {
         </Card>
       ) : null}
 
-      <p className="text-sm text-foreground/60">
-        BatchPort is invite-only. Request access at{" "}
-        <a
-          href="https://www.batch-apps.com"
-          className="text-brand underline-offset-4 hover:underline"
-        >
-          batch-apps.com
-        </a>
-        .
-      </p>
+      {REQUEST_ACCESS_ENABLED ? (
+        <p className="text-sm text-foreground/60">
+          BatchPort is invite-only. Request access at{" "}
+          <a
+            href="https://www.batch-apps.com"
+            className="text-brand underline-offset-4 hover:underline"
+          >
+            batch-apps.com
+          </a>
+          .
+        </p>
+      ) : (
+        <p className="text-sm text-foreground/60">
+          This is a personal app, so sign-ups are closed. Try the demo to look
+          around.
+        </p>
+      )}
     </div>
   );
 }

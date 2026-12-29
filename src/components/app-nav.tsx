@@ -29,12 +29,11 @@ const NAV_LINKS = [
 
 interface AppNavProps {
   email: string;
-  signOut: () => Promise<void>;
 }
 
 // The authenticated top navigation. On desktop it is a single row; on phones it
 // collapses to a brand mark plus a hamburger that opens a stacked menu.
-export function AppNav({ email, signOut }: AppNavProps) {
+export function AppNav({ email }: AppNavProps) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
 
@@ -98,7 +97,8 @@ export function AppNav({ email, signOut }: AppNavProps) {
             <SettingsIcon className="size-4" />
           </Link>
           <form
-            action={signOut}
+            action="/auth/sign-out"
+            method="post"
             onSubmit={forgetOfflineData}
             className="hidden sm:block"
           >
@@ -144,7 +144,11 @@ export function AppNav({ email, signOut }: AppNavProps) {
             <span className="min-w-0 truncate text-xs text-foreground/50">
               {email}
             </span>
-            <form action={signOut} onSubmit={forgetOfflineData}>
+            <form
+              action="/auth/sign-out"
+              method="post"
+              onSubmit={forgetOfflineData}
+            >
               <Button type="submit" variant="ghost" size="sm">
                 Sign out
               </Button>
